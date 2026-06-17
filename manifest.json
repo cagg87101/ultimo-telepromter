@@ -1,0 +1,10 @@
+{
+  "name": "Teleprompter Ciro V5 Studio",
+  "short_name": "Studio Ciro",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "orientation": "any",
+  "icons": []
+}

@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Studio Ciro">
+<title>Teleprompter Ciro V5 Studio</title>
+<link rel="manifest" href="manifest.json">
+<style>
+:root{
+  --panel:rgba(0,0,0,.74);
+  --accent:#0a84ff;
+  --good:#30d158;
+  --danger:#ff453a;
+  --warn:#ffd60a;
+  --muted:#c7c7c7;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:#000;
+  color:#fff;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+  height:100vh;
+  overflow:hidden;
+}
+.app{height:100vh;display:grid;grid-template-rows:auto 1fr auto}
+header,footer{
+  background:var(--panel);
+  backdrop-filter:blur(12px);
+  -webkit-backdrop-filter:blur(12px);
+  z-index:10;
+}
+header{
+  padding:calc(10px + env(safe-area-inset-top)) 10px 10px;
+  border-bottom:1px solid rgba(255,255,255,.14);
+  display:grid;
+  grid-template-columns:1fr auto;
+  gap:8px;
+  align-items:center;
+}
+h1{font-size:16px;margin:0}
+.status{font-size:12px;color:var(--muted);margin-top:2px;min-height:16px}
+.stage{position:relative;overflow:hidden;background:#000}
+video{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  background:#000;
+}
+.frontMirror video{transform:scaleX(-1)}
+.dim{
+  position:absolute;
+  inset:0;
+  background:rgba(0,0,0,.23);
+  pointer-events:none;
+}
+#editor{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  resize:none;
+  border:none;
+  outline:none;
+  padding:18px;
+  padding-top:44px;
+  font-size:18px;
+  line-height:1.45;
+  background:#070707;
+  color:white;
+  font-family:inherit;
+  z-index:5;
+}
+#reader{
+  position:absolute;
+  left:0;
+  right:0;
+  top:0;
+  min-height:100%;
+  padding:42vh 7vw 58vh;
+  font-size:42px;
+  line-height:1.42;
+  white-space:pre-wrap;
+  text-align:center;
+  color:white;
+  text-shadow:0 2px 9px rgba(0,0,0,1);
+  z-index:4;
+  will-change:transform;
+}
+.guide{
+  position:absolute;
+  left:0;
+  right:0;
+  top:48%;
+  border-top:2px solid rgba(10,132,255,.85);
+  z-index:4;
+  pointer-events:none;
+}
+footer{
+  padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+  border-top:1px solid rgba(255,255,255,.14);
+}
+.settings{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin-bottom:7px;color:var(--muted);font-size:12px}
+.controls{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:7px}
+label span{display:block;margin-bottom:3px}
+button,select,input[type=range],input{width:100%}
+button,select,input{
+  border:none;
+  border-radius:10px;
+  padding:10px 8px;
+  font-size:14px;
+  font-weight:800;
+  color:#fff;
+  background:#2b2b2b;
+}
+select{background:#1c1c1c}
+input{background:#111;font-weight:400}
+.primary{background:var(--accent)}
+.good{background:var(--good);color:#031108}
+.danger{background:var(--danger)}
+.warn{background:#8a6d00}
+.hidden{display:none!important}
+.rec{display:inline-flex;align-items:center;gap:6px;color:#ff6961;font-weight:900}
+.dot{width:9px;height:9px;background:#ff453a;border-radius:50%;animation:pulse 1s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+.downloads{font-size:13px;color:var(--muted);margin-top:6px}
+.downloads a{color:white;font-weight:900}
+.modal{
+  position:absolute;
+  inset:0;
+  background:rgba(0,0,0,.95);
+  z-index:20;
+  padding:18px;
+  overflow:auto;
+}
+.modal h2{margin-top:0}
+.scriptList button{text-align:left;margin:4px 0;background:#222}
+.small{font-size:12px;color:var(--muted)}
+.badge{display:inline-block;background:#1e1e1e;padding:5px 8px;border-radius:999px;margin:2px;font-size:12px;color:#ddd}
+@media(orientation:landscape){
+  .settings{grid-template-columns:repeat(4,1fr)}
+  #reader{font-size:48px;padding-left:11vw;padding-right:11vw}
+}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div>
+    <h1>Teleprompter Ciro V5 Studio iPad</h1>
+    <div class="status" id="status">Cámara frontal + teleprompter + grabación local.</div>
+  </div>
+  <button id="fullscreenBtn">Pantalla</button>
+</header>
+
+<main class="stage frontMirror" id="stage">
+  <video id="camera" autoplay playsinline muted></video>
+  <div class="dim"></div>
+  <textarea id="editor" placeholder="Pega aquí tu guion. Puedes grabar con la cámara frontal del iPad mientras lees."></textarea>
+  <div id="reader" class="hidden"></div>
+  <div class="guide"></div>
+
+  <div id="libraryModal" class="modal hidden">
+    <h2>Biblioteca de guiones</h2>
+    <p class="small">Se guarda localmente en este iPad. No se sube a Internet.</p>
+    <input id="scriptName" placeholder="Nombre del guion">
+    <button id="saveScriptBtn" class="good">Guardar guion actual</button>
+    <hr style="border-color:#333">
+    <div id="scriptList" class="scriptList"></div>
+    <button id="closeLibraryBtn" class="danger">Cerrar</button>
+  </div>
+
+  <div id="helpModal" class="modal hidden">
+    <h2>Ayuda rápida</h2>
+    <p><span class="badge">Un solo iPad</span><span class="badge">Cámara frontal</span><span class="badge">Grabación local</span></p>
+    <p>Presiona <b>Grabar</b> y la app iniciará la cámara frontal, el micrófono y el teleprompter. Al detener, aparecerá un enlace para descargar/guardar el video.</p>
+    <p>Para mejores resultados: agrega esta página a la pantalla de inicio desde Safari. La grabación depende del espacio disponible en el iPad.</p>
+    <p><b>Nota:</b> si iOS no permite guardar el video por tamaño o formato, usa la versión V4 con la app Cámara normal. Safari a veces se pone exquisito, como rector con planilla nueva.</p>
+    <button id="closeHelpBtn" class="danger">Cerrar</button>
+  </div>
+</main>
+
+<footer>
+<section class="settings">
+  <label><span>Velocidad: <b id="speedValue">35</b></span><input id="speed" type="range" min="5" max="150" value="35"></label>
+  <label><span>Letra: <b id="fontValue">42</b></span><input id="fontSize" type="range" min="24" max="105" value="42"></label>
+  <label><span>Cámara</span><select id="cameraSelect"><option value="user">Frontal</option><option value="environment">Trasera</option></select></label>
+  <label><span>Alineación</span><select id="align"><option value="center">Centrado</option><option value="left">Izquierda</option><option value="justify">Justificado</option></select></label>
+</section>
+
+<section class="controls">
+  <button id="editBtn">Editar</button>
+  <button id="startBtn" class="primary">Leer</button>
+  <button id="recordBtn" class="danger">Grabar</button>
+  <button id="stopBtn" class="warn">Detener</button>
+</section>
+
+<section class="controls">
+  <button id="pauseBtn">Pausar</button>
+  <button id="resetBtn">Reiniciar</button>
+  <button id="countdownBtn" class="warn">3-2-1</button>
+  <button id="switchBtn">Cámara</button>
+</section>
+
+<section class="controls">
+  <button id="libraryBtn">Biblioteca</button>
+  <button id="importBtn" class="good">Importar TXT</button>
+  <button id="statsBtn">Tiempo</button>
+  <button id="helpBtn">Ayuda</button>
+</section>
+
+<input id="fileInput" type="file" class="hidden" accept=".txt,.md,.html,.htm,text/plain,text/html">
+<div class="downloads" id="downloads"></div>
+</footer>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const editor=$("editor"), reader=$("reader"), stage=$("stage"), camera=$("camera"), statusEl=$("status"), downloads=$("downloads");
+const speed=$("speed"), fontSize=$("fontSize"), cameraSelect=$("cameraSelect"), align=$("align");
+
+let y=0, running=false, lastTime=null, raf=null;
+let stream=null, recorder=null, chunks=[], recording=false, recStart=0, timer=null;
+
+editor.value=localStorage.getItem("tp_v5_text")||"";
+speed.value=localStorage.getItem("tp_v5_speed")||"35";
+fontSize.value=localStorage.getItem("tp_v5_font")||"42";
+align.value=localStorage.getItem("tp_v5_align")||"center";
+
+function setStatus(t,rec=false){
+  statusEl.innerHTML=rec?`<span class="rec"><span class="dot"></span>${t}</span>`:t;
+}
+function sync(){
+  $("speedValue").textContent=speed.value;
+  $("fontValue").textContent=fontSize.value;
+  reader.style.fontSize=fontSize.value+"px";
+  reader.style.textAlign=align.value;
+  localStorage.setItem("tp_v5_speed",speed.value);
+  localStorage.setItem("tp_v5_font",fontSize.value);
+  localStorage.setItem("tp_v5_align",align.value);
+}
+function render(){
+  reader.textContent=editor.value||"Pega tu guion en el editor.";
+  reader.style.transform=`translateY(${y}px)`;
+}
+function animate(t){
+  if(!running)return;
+  if(!lastTime)lastTime=t;
+  const d=(t-lastTime)/1000;
+  lastTime=t;
+  y-=Number(speed.value)*d;
+  reader.style.transform=`translateY(${y}px)`;
+  raf=requestAnimationFrame(animate);
+}
+function startReading(){
+  render();
+  editor.classList.add("hidden");
+  reader.classList.remove("hidden");
+  running=true;
+  lastTime=null;
+  cancelAnimationFrame(raf);
+  raf=requestAnimationFrame(animate);
+}
+function pauseReading(){
+  running=false;
+  cancelAnimationFrame(raf);
+}
+function resetReading(){
+  pauseReading();
+  y=0;
+  render();
+}
+function editScript(){
+  pauseReading();
+  editor.classList.remove("hidden");
+  reader.classList.add("hidden");
+}
+async function countdown(){
+  editor.classList.add("hidden");
+  reader.classList.remove("hidden");
+  for(const n of ["3","2","1"]){
+    reader.textContent=n;
+    reader.style.transform="translateY(0)";
+    await new Promise(r=>setTimeout(r,700));
+  }
+  startReading();
+}
+async function startCamera(){
+  try{
+    if(stream) stream.getTracks().forEach(t=>t.stop());
+    stream=await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:cameraSelect.value,width:{ideal:1920},height:{ideal:1080}},
+      audio:true
+    });
+    camera.srcObject=stream;
+    stage.classList.toggle("frontMirror", cameraSelect.value==="user");
+    setStatus("Cámara y micrófono activos.");
+  }catch(e){
+    setStatus("No se pudo activar cámara/micrófono. Usa HTTPS o agrega a pantalla de inicio.");
+    alert("Revisa permisos de cámara y micrófono. En iPad abre desde Safari con HTTPS.");
+  }
+}
+function supportedMime(){
+  const types=["video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];
+  return types.find(t=>MediaRecorder.isTypeSupported(t))||"";
+}
+async function startRecording(){
+  if(!stream) await startCamera();
+  if(!stream)return;
+  chunks=[];
+  const mimeType=supportedMime();
+  try{
+    recorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined);
+  }catch(e){
+    alert("Este iPad/Safari no permite grabación integrada. Usa la versión V4 y graba con Cámara.");
+    return;
+  }
+  recorder.ondataavailable=e=>{if(e.data&&e.data.size>0)chunks.push(e.data)};
+  recorder.onstop=()=>{
+    const type=recorder.mimeType||"video/webm";
+    const blob=new Blob(chunks,{type});
+    const url=URL.createObjectURL(blob);
+    const ext=type.includes("mp4")?"mp4":"webm";
+    const name=`video_studio_ciro_${new Date().toISOString().slice(0,19).replace(/[:T]/g,"-")}.${ext}`;
+    downloads.innerHTML=`Video listo: <a href="${url}" download="${name}">Descargar / Guardar video</a>`;
+    recording=false;
+    clearInterval(timer);
+    setStatus("Grabación finalizada.");
+  };
+  recorder.start(1000);
+  recording=true;
+  recStart=Date.now();
+  startReading();
+  timer=setInterval(()=>{
+    const sec=Math.floor((Date.now()-recStart)/1000);
+    const m=String(Math.floor(sec/60)).padStart(2,"0");
+    const s=String(sec%60).padStart(2,"0");
+    setStatus(`Grabando ${m}:${s}`,true);
+  },500);
+}
+function stopRecording(){
+  pauseReading();
+  if(recorder&&recording) recorder.stop();
+  else setStatus("No hay grabación activa.");
+}
+function stats(){
+  const words=(editor.value.trim().match(/\S+/g)||[]).length;
+  const minutes=Math.max(1,Math.round(words/135));
+  setStatus(`${words} palabras. Tiempo estimado: ${minutes} min.`);
+}
+function getScripts(){try{return JSON.parse(localStorage.getItem("tp_v5_scripts")||"[]")}catch{return[]}}
+function setScripts(s){localStorage.setItem("tp_v5_scripts",JSON.stringify(s))}
+function renderScripts(){
+  const list=$("scriptList"), scripts=getScripts();
+  list.innerHTML=scripts.length?"":"<p class='small'>No hay guiones guardados.</p>";
+  scripts.forEach((g,i)=>{
+    const b=document.createElement("button");
+    b.textContent=g.name+" — "+new Date(g.date).toLocaleString();
+    b.onclick=()=>{editor.value=g.text;localStorage.setItem("tp_v5_text",editor.value);$("libraryModal").classList.add("hidden");editScript();setStatus("Guion cargado.")};
+    const d=document.createElement("button");
+    d.textContent="Eliminar";
+    d.className="danger";
+    d.onclick=()=>{const u=getScripts();u.splice(i,1);setScripts(u);renderScripts()};
+    list.appendChild(b);list.appendChild(d);
+  });
+}
+function saveScript(){
+  const name=$("scriptName").value.trim()||"Guion sin nombre";
+  const scripts=getScripts();
+  scripts.unshift({name,text:editor.value,date:new Date().toISOString()});
+  setScripts(scripts);
+  $("scriptName").value="";
+  renderScripts();
+  setStatus("Guion guardado.");
+}
+async function importFile(file){
+  if(!file)return;
+  const text=await file.text();
+  editor.value=text;
+  localStorage.setItem("tp_v5_text",text);
+  editScript();
+  setStatus("Archivo importado.");
+}
+
+editor.addEventListener("input",()=>localStorage.setItem("tp_v5_text",editor.value));
+[speed,fontSize,align].forEach(e=>e.addEventListener("input",sync));
+cameraSelect.addEventListener("change",startCamera);
+
+$("startBtn").onclick=startReading;
+$("pauseBtn").onclick=pauseReading;
+$("resetBtn").onclick=resetReading;
+$("editBtn").onclick=editScript;
+$("recordBtn").onclick=startRecording;
+$("stopBtn").onclick=stopRecording;
+$("countdownBtn").onclick=countdown;
+$("statsBtn").onclick=stats;
+$("switchBtn").onclick=async()=>{cameraSelect.value=cameraSelect.value==="user"?"environment":"user";await startCamera()};
+$("libraryBtn").onclick=()=>{renderScripts();$("libraryModal").classList.remove("hidden")};
+$("closeLibraryBtn").onclick=()=>$("libraryModal").classList.add("hidden");
+$("saveScriptBtn").onclick=saveScript;
+$("helpBtn").onclick=()=>$("helpModal").classList.remove("hidden");
+$("closeHelpBtn").onclick=()=>$("helpModal").classList.add("hidden");
+$("importBtn").onclick=()=>$("fileInput").click();
+$("fileInput").onchange=()=>importFile($("fileInput").files[0]);
+$("fullscreenBtn").onclick=async()=>{
+  try{
+    if(!document.fullscreenElement) await document.documentElement.requestFullscreen();
+    else await document.exitFullscreen();
+  }catch(e){
+    alert("En iPad usa Compartir → Agregar a pantalla de inicio.");
+  }
+};
+
+sync();
+render();
+startCamera();
+if("serviceWorker"in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{})}
+</script>
+</body>
+</html>
